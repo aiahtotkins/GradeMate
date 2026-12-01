@@ -1,8 +1,10 @@
 // ==========================================
-// 1. STATE & STORAGE KEYS
+// 1. CONSTANTS, STATE & STORAGE KEYS
 // ==========================================
 const USERS_KEY = "grademate_users";
 const CURRENT_USER_KEY = "grademate_current_user";
+const CVSU_GRADES = [1.00, 1.25, 1.50, 1.75, 2.00, 2.25, 2.50, 2.75, 3.00];
+
 let isRegisterMode = true;
 
 // ==========================================
@@ -53,6 +55,14 @@ function hideMessages() {
     authSuccess.textContent = "";
     authSuccess.style.display = "none";
   }
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&")
+    .replace(/</g, "<")
+    .replace(/>/g, ">")
+    .replace(/"/g, "");
 }
 
 function updateAuthUI() {
@@ -291,7 +301,7 @@ function setupPasswordToggle(inputId, btnId, openId, closedId) {
 }
 
 // ==========================================
-// 5. GWA & TARGET GWA CALCULATORS
+// 5. TOTAL GWA CALCULATOR (GWA & QUOTE ONLY)
 // ==========================================
 function setCalcMode(mode) {
   const isTarget = mode === "target";
@@ -305,6 +315,16 @@ function setCalcMode(mode) {
 
   if (tabGwaCalc) tabGwaCalc.style.opacity = isTarget ? "0.75" : "1";
   if (tabTargetGwa) tabTargetGwa.style.opacity = isTarget ? "1" : "0.75";
+}
+
+function getMotivationalQuote(gwa) {
+  if (gwa <= 1.90) {
+    return "Amazing work! Keep that momentum going!";
+  }
+  if (gwa <= 3.00) {
+    return "Solid progress! Stay consistent and aim even higher next sem.";
+  }
+  return "Don't get discouraged. Keep pushing!";
 }
 
 function addSubject() {
@@ -353,28 +373,6 @@ function getSubjectEntries() {
   return entries;
 }
 
-function updateGradeTotals() {
-  const summaryBox = document.getElementById("gradeSummaryBox");
-  const entries = getSubjectEntries();
-  if (!summaryBox) return;
-
-  if (entries.length === 0) {
-    summaryBox.innerHTML = "";
-    return;
-  }
-
-  const totalGrades = entries.reduce((sum, item) => sum + item.grade, 0);
-  const simpleAvg = totalGrades / entries.length;
-  const totalUnits = entries.reduce((sum, item) => sum + item.units, 0);
-  const weightedPoints = entries.reduce((sum, item) => sum + item.grade * item.units, 0);
-  const weightedGwa = weightedPoints / totalUnits;
-
-  summaryBox.innerHTML = `
-    <strong>Total Grades:</strong> ${totalGrades.toFixed(2)} (${entries.length} subjects)<br>
-    <strong>Average Grade:</strong> ${simpleAvg.toFixed(2)} | <strong>Weighted GWA:</strong> ${weightedGwa.toFixed(2)}
-  `;
-}
-
 function handleGradeSubmit(e) {
   e.preventDefault();
 
@@ -388,168 +386,259 @@ function handleGradeSubmit(e) {
   });
 
   const finalGWA = totalWeight > 0 ? totalWeightedScore / totalWeight : 0;
-
-  let motivation = "";
-  if (finalGWA <= 1.90) {
-    motivation = "Amazing work! Keep that momentum going!";
-  } else if (finalGWA <= 3.00) {
-    motivation = "Solid progress! Stay consistent and aim even higher next sem.";
-  } else {
-    motivation = "Don't get discouraged. Keep pushing!";
-  }
-
   const resultBox = document.getElementById("resultBox");
   const finalScoreEl = document.getElementById("finalScore");
   const gradeNoteEl = document.getElementById("gradeNote");
 
   if (finalScoreEl) finalScoreEl.textContent = `GWA: ${finalGWA.toFixed(2)}`;
-  if (gradeNoteEl) gradeNoteEl.textContent = motivation;
+  if (gradeNoteEl) gradeNoteEl.textContent = getMotivationalQuote(finalGWA);
   if (resultBox) resultBox.style.display = "block";
-
-  updateGradeTotals();
 }
 
 function resetForm() {
   const gradeForm = document.getElementById("gradeForm");
   const resultBox = document.getElementById("resultBox");
-  const summaryBox = document.getElementById("gradeSummaryBox");
 
   if (gradeForm) gradeForm.reset();
   if (resultBox) resultBox.style.display = "none";
-  if (summaryBox) summaryBox.innerHTML = "";
 }
 
-function addTargetSubject() {
-  const list = document.getElementById("targetSubjectList");
-  if (!list) return;
-
+// ==========================================
+// 6. TARGET GWA PLANNER
+// ==========================================
+function createTargetRow() {
   const row = document.createElement("div");
   row.className = "row target-row";
   row.innerHTML = `
     <input type="text" class="target-subject" placeholder="Subject Name">
+    <select class="target-type" aria-label="Completed subject type">
+      <option value="major">Major</option>
+      <option value="minor">Minor</option>
+    </select>
     <input type="number" class="target-grade" placeholder="1.75" min="1.00" max="5.00" step="0.01">
-    <input type="number" class="target-unit" placeholder="3" min="0.5" step="0.5" value="3">
-    <button type="button" class="btn-remove" title="Remove subject">×</button>
+    <input type="number" class="target-unit" placeholder="3" min="0.5" step="0.5">
+    <button type="button" class="remove-row-btn" aria-label="Remove subject">×</button>
   `;
-  list.appendChild(row);
+  return row;
 }
 
-function removeTargetRow(button) {
-  const list = document.getElementById("targetSubjectList");
-  if (!list) return;
+function createPendingRow() {
+  const row = document.createElement("div");
+  row.className = "row pending-row";
+  row.innerHTML = `
+    <input type="text" class="pending-subject" placeholder="Subject Name">
+    <select class="pending-type" aria-label="Subject type">
+      <option value="major">Major</option>
+      <option value="minor">Minor</option>
+    </select>
+    <input type="number" class="pending-unit" placeholder="3" min="0.5" step="0.5">
+    <button type="button" class="remove-row-btn" aria-label="Remove subject">×</button>
+  `;
+  return row;
+}
 
-  const rows = list.querySelectorAll(".target-row");
-  if (rows.length > 1) {
-    button.parentElement.remove();
-  } else {
-    alert("Keep at least one subject row.");
+function snapToCvsuStep(value, direction = "nearest") {
+  const clamped = Math.max(1.0, Math.min(3.0, value));
+  if (direction === "best") {
+    // Best (lowest numeric) CvSU step <= clamped
+    return [...CVSU_GRADES].reverse().find((g) => g <= clamped + 1e-9) ?? 1.00;
   }
+  if (direction === "lenient") {
+    // Most lenient (highest numeric) CvSU step <= clamped
+    return [...CVSU_GRADES].reverse().find((g) => g <= clamped + 1e-9) ?? 1.00;
+  }
+  return CVSU_GRADES.reduce((prev, curr) =>
+    Math.abs(curr - clamped) < Math.abs(prev - clamped) ? curr : prev
+  );
 }
 
-function getTargetSubjectEntries() {
-  const rows = document.querySelectorAll("#targetSubjectList .target-row");
-  const entries = [];
+function calculateTargetGwa() {
+  const targetInput = document.getElementById("targetGwaInput");
+  const resultBox = document.getElementById("targetResultBox");
+  if (!targetInput || !resultBox) return;
 
-  rows.forEach((row) => {
-    const subject = row.querySelector(".target-subject")?.value.trim() || "Subject";
+  const targetGwa = parseFloat(targetInput.value);
+  if (isNaN(targetGwa) || targetGwa < 1.0 || targetGwa > 5.0) {
+    resultBox.innerHTML = `<p class="target-note">Please enter a valid Target GWA between 1.00 and 5.00.</p>`;
+    return;
+  }
+
+  const completedItems = [];
+  let completedUnits = 0;
+  let completedPoints = 0;
+
+  document.querySelectorAll("#targetSubjectList .target-row").forEach((row, idx) => {
+    const rawName = row.querySelector(".target-subject")?.value.trim();
+    const type = row.querySelector(".target-type")?.value === "minor" ? "minor" : "major";
     const grade = parseFloat(row.querySelector(".target-grade")?.value);
-    const units = parseFloat(row.querySelector(".target-unit")?.value);
+    const unit = parseFloat(row.querySelector(".target-unit")?.value);
 
-    if (!isNaN(grade) && grade >= 1.0 && grade <= 5.0 && !isNaN(units) && units > 0) {
-      entries.push({ subject, grade, units });
+    if (!isNaN(grade) && !isNaN(unit) && unit > 0) {
+      const name = rawName || `${type === "minor" ? "Minor" : "Major"} Subject ${idx + 1}`;
+      completedItems.push({ name, type, unit, grade });
+      completedUnits += unit;
+      completedPoints += grade * unit;
     }
   });
 
-  return entries;
-}
+  const pendingItems = [];
+  let pendingUnits = 0;
 
-function handleTargetGwaCalc() {
-  const targetGwa = parseFloat(document.getElementById("targetGwaInput").value);
-  const totalUnits = parseFloat(document.getElementById("totalTermUnitsInput").value);
-  const resultEl = document.getElementById("targetGwaResult");
-  const entries = getTargetSubjectEntries();
+  document.querySelectorAll("#pendingSubjectList .pending-row").forEach((row, idx) => {
+    const rawName = row.querySelector(".pending-subject")?.value.trim();
+    const type = row.querySelector(".pending-type")?.value === "minor" ? "minor" : "major";
+    const unit = parseFloat(row.querySelector(".pending-unit")?.value);
 
-  if (!resultEl) return;
+    if (!isNaN(unit) && unit > 0) {
+      const name = rawName || `${type === "minor" ? "Minor" : "Major"} Subject ${idx + 1}`;
+      pendingItems.push({
+        name,
+        type,
+        unit,
+        highestGrade: 1.00,
+        lowestGrade: 1.00
+      });
+      pendingUnits += unit;
+    }
+  });
 
-  if (isNaN(targetGwa) || targetGwa < 1.0 || targetGwa > 5.0) {
-    resultEl.innerHTML = `<span class="calc-error">Enter a valid Target GWA (1.00 – 5.00).</span>`;
-    return;
-  }
-  if (isNaN(totalUnits) || totalUnits <= 0) {
-    resultEl.innerHTML = `<span class="calc-error">Enter a valid Total Units value.</span>`;
-    return;
-  }
-
-  const completedUnits = entries.reduce((sum, item) => sum + item.units, 0);
-  const earnedWeightedPoints = entries.reduce((sum, item) => sum + item.grade * item.units, 0);
-  const currentGwa = completedUnits > 0 ? earnedWeightedPoints / completedUnits : null;
-  const remainingUnits = totalUnits - completedUnits;
-  const targetWeightedTotal = targetGwa * totalUnits;
-  const neededWeightedPoints = targetWeightedTotal - earnedWeightedPoints;
-
-  if (remainingUnits <= 0) {
-    const finalGwa = completedUnits > 0 ? earnedWeightedPoints / completedUnits : 0;
-    const diffFromTarget = finalGwa - targetGwa;
-    resultEl.innerHTML = `
-      <strong>Completed Units:</strong> ${completedUnits} / ${totalUnits}<br>
-      <strong>Final GWA:</strong> ${finalGwa.toFixed(2)} (Target: ${targetGwa.toFixed(2)})<br>
-      <strong>Difference vs. Target:</strong> ${diffFromTarget >= 0 ? "+" : ""}${diffFromTarget.toFixed(2)}
-    `;
+  if (completedItems.length === 0 && pendingItems.length === 0) {
+    resultBox.innerHTML = `<p class="target-note">Enter at least one subject with units to see your breakdown.</p>`;
     return;
   }
 
-  const neededAvgGrade = neededWeightedPoints / remainingUnits;
-  const currentVsTargetDiff = currentGwa !== null ? currentGwa - targetGwa : 0;
+  const totalUnits = completedUnits + pendingUnits;
+  const maxAllowedPoints = targetGwa * totalUnits;
 
-  let statusNote = "";
-  if (neededAvgGrade <= 1.0) {
-    const lowestPossibleGwa = (earnedWeightedPoints + remainingUnits * 1.0) / totalUnits;
-    statusNote = `<br><span class="calc-success">Even with 1.00 (highest grade) on remaining ${remainingUnits} units, the lowest (best) final GWA possible is ${lowestPossibleGwa.toFixed(2)}.</span>`;
-  } else if (neededAvgGrade > 3.0) {
-    statusNote = `<br><span class="calc-error">Requires above 3.00 scale value on remaining ${remainingUnits} units to reach ${targetGwa.toFixed(2)}.</span>`;
-  } else {
-    statusNote = `<br><span class="calc-success">Aim for an average grade of ${neededAvgGrade.toFixed(2)} or better (closer to 1.00) on your remaining ${remainingUnits} units.</span>`;
+  let unreachableMessage = "";
+
+  if (pendingItems.length > 0) {
+    const neededPendingPoints = maxAllowedPoints - completedPoints;
+    const exactNeededAvg = neededPendingPoints / pendingUnits;
+
+    if (exactNeededAvg < 1.0) {
+      unreachableMessage = `<p class="target-note">Target GWA <strong>${targetGwa.toFixed(2)}</strong> is below 1.00 even with 1.00 in all remaining subjects.</p>`;
+      pendingItems.forEach((item) => {
+        item.highestGrade = 1.00;
+        item.lowestGrade = 1.00;
+      });
+    } else {
+      // 1. Start every pending subject at the strictest CvSU grade that keeps all subjects together within targetGwa
+      const baseLowest =
+        [...CVSU_GRADES].reverse().find((g) => g <= exactNeededAvg + 1e-9) ?? 1.00;
+
+      pendingItems.forEach((item) => {
+        item.highestGrade = 1.00;
+        item.lowestGrade = baseLowest;
+      });
+
+      let currentTotalPoints =
+        completedPoints + pendingItems.reduce((sum, item) => sum + item.lowestGrade * item.unit, 0);
+
+      // 2. Relax grades in +0.25 CvSU steps: Minor subjects get higher ceiling (up to 3.00),
+      //    Major subjects stay stricter (cap 2.25), while strictly enforcing currentTotalPoints <= maxAllowedPoints
+      const maxCapForType = (type) => (type === "minor" ? 3.00 : 2.25);
+
+      let progressMade = true;
+      while (progressMade) {
+        progressMade = false;
+
+        // Prioritize minor subjects first, then major subjects
+        const orderedIndices = [
+          ...pendingItems.map((item, i) => ({ item, i })).filter(({ item }) => item.type === "minor"),
+          ...pendingItems.map((item, i) => ({ item, i })).filter(({ item }) => item.type === "major")
+        ];
+
+        for (const { item, i } of orderedIndices) {
+          const cap = maxCapForType(item.type);
+          if (item.lowestGrade + 1e-9 < cap) {
+            const nextGrade = +(item.lowestGrade + 0.25).toFixed(2);
+            if (nextGrade <= cap + 1e-9) {
+              const extraPoints = 0.25 * item.unit;
+              if (currentTotalPoints + extraPoints <= maxAllowedPoints + 1e-9) {
+                pendingItems[i].lowestGrade = nextGrade;
+                currentTotalPoints += extraPoints;
+                progressMade = true;
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
-  resultEl.innerHTML = `
-    <strong>Completed Units:</strong> ${completedUnits} / ${totalUnits} (${entries.length} subjects)<br>
-    ${currentGwa !== null ? `<strong>Current Weighted GWA:</strong> ${currentGwa.toFixed(2)} (Difference vs. Target: ${currentVsTargetDiff >= 0 ? "+" : ""}${currentVsTargetDiff.toFixed(2)})<br>` : ""}
-    <strong>Remaining Units:</strong> ${remainingUnits}<br>
-    <strong>Remaining Weighted Points Needed:</strong> ${neededWeightedPoints.toFixed(2)} / ${targetWeightedTotal.toFixed(2)}<br>
-    <strong>Needed Grade Average on Remaining Units:</strong> ${neededAvgGrade.toFixed(2)}${statusNote}
+  const allSubjectRowsHtml = [
+    ...completedItems.map((item) => {
+      const typeLabel = item.type === "minor" ? "Minor" : "Major";
+      return `
+        <li class="target-subject-item">
+          <div class="subj-meta">
+            <span class="subj-name">${escapeHtml(item.name)} <span class="subj-type-tag ${item.type}">${typeLabel}</span></span>
+            <span class="subj-units">${item.unit} ${item.unit === 1 ? "unit" : "units"} · Available</span>
+          </div>
+          <span class="subj-grade-badge available">${item.grade.toFixed(2)}</span>
+        </li>
+      `;
+    }),
+    ...pendingItems.map((item) => {
+      const typeLabel = item.type === "minor" ? "Minor" : "Major";
+      const rangeText = `${item.highestGrade.toFixed(2)} - ${item.lowestGrade.toFixed(2)}`;
+
+      return `
+        <li class="target-subject-item">
+          <div class="subj-meta">
+            <span class="subj-name">${escapeHtml(item.name)} <span class="subj-type-tag ${item.type}">${typeLabel}</span></span>
+            <span class="subj-units">${item.unit} ${item.unit === 1 ? "unit" : "units"} · To Attain</span>
+          </div>
+          <span class="subj-grade-badge needed">${rangeText}</span>
+        </li>
+      `;
+    })
+  ].join("");
+
+  resultBox.innerHTML = `
+    <div class="target-summary-header">Target GWA: <strong>${targetGwa.toFixed(2)}</strong></div>
+    ${unreachableMessage}
+    <ul class="target-subject-list-output">${allSubjectRowsHtml}</ul>
   `;
 }
 
-function resetTargetGwa() {
-  const targetGwaInput = document.getElementById("targetGwaInput");
-  const totalTermUnitsInput = document.getElementById("totalTermUnitsInput");
+function clearTargetPlanner() {
+  const targetInput = document.getElementById("targetGwaInput");
+  const resultBox = document.getElementById("targetResultBox");
   const targetSubjectList = document.getElementById("targetSubjectList");
-  const targetGwaResult = document.getElementById("targetGwaResult");
+  const pendingSubjectList = document.getElementById("pendingSubjectList");
 
-  if (targetGwaInput) targetGwaInput.value = "";
-  if (totalTermUnitsInput) totalTermUnitsInput.value = "";
+  if (targetInput) targetInput.value = "";
+  if (resultBox) resultBox.innerHTML = "";
 
   if (targetSubjectList) {
-    const labels = targetSubjectList.querySelector(".row-labels");
-    targetSubjectList.innerHTML = "";
-    if (labels) targetSubjectList.appendChild(labels);
-
-    const firstRow = document.createElement("div");
-    firstRow.className = "row target-row";
-    firstRow.innerHTML = `
-      <input type="text" class="target-subject" placeholder="Subject Name">
-      <input type="number" class="target-grade" placeholder="1.50" min="1.00" max="5.00" step="0.01">
-      <input type="number" class="target-unit" placeholder="3" min="0.5" step="0.5">
-      <button type="button" class="btn-remove" title="Remove subject">×</button>
-    `;
-    targetSubjectList.appendChild(firstRow);
+    targetSubjectList.querySelectorAll(".target-row").forEach((row, idx) => {
+      if (idx === 0) {
+        row.querySelectorAll("input").forEach((inp) => (inp.value = ""));
+        const sel = row.querySelector("select");
+        if (sel) sel.selectedIndex = 0;
+      } else {
+        row.remove();
+      }
+    });
   }
 
-  if (targetGwaResult) targetGwaResult.innerHTML = "";
+  if (pendingSubjectList) {
+    pendingSubjectList.querySelectorAll(".pending-row").forEach((row, idx) => {
+      if (idx === 0) {
+        row.querySelectorAll("input").forEach((inp) => (inp.value = ""));
+        const sel = row.querySelector("select");
+        if (sel) sel.selectedIndex = 0;
+      } else {
+        row.remove();
+      }
+    });
+  }
 }
 
 // ==========================================
-// 6. INITIALIZATION & EVENT LISTENERS
+// 7. INITIALIZATION & EVENT LISTENERS
 // ==========================================
 window.addEventListener("DOMContentLoaded", function () {
   initIntroSplash();
@@ -566,11 +655,13 @@ window.addEventListener("DOMContentLoaded", function () {
   const addSubjectBtn = document.getElementById("addSubjectBtn");
   const resetGwaBtn = document.getElementById("resetGwaBtn");
   const addTargetSubjectBtn = document.getElementById("addTargetSubjectBtn");
+  const addPendingSubjectBtn = document.getElementById("addPendingSubjectBtn");
   const calcTargetBtn = document.getElementById("calcTargetBtn");
-  const resetTargetBtn = document.getElementById("resetTargetBtn");
+  const clearTargetBtn = document.getElementById("clearTargetBtn");
   const logoutBtn = document.getElementById("logoutBtn");
   const subjectList = document.getElementById("subjectList");
   const targetSubjectList = document.getElementById("targetSubjectList");
+  const pendingSubjectList = document.getElementById("pendingSubjectList");
 
   if (authForm) authForm.addEventListener("submit", handleAuthSubmit);
   if (gradeForm) gradeForm.addEventListener("submit", handleGradeSubmit);
@@ -582,10 +673,22 @@ window.addEventListener("DOMContentLoaded", function () {
   if (tabTargetGwa) tabTargetGwa.addEventListener("click", () => setCalcMode("target"));
   if (addSubjectBtn) addSubjectBtn.addEventListener("click", addSubject);
   if (resetGwaBtn) resetGwaBtn.addEventListener("click", resetForm);
-  if (addTargetSubjectBtn) addTargetSubjectBtn.addEventListener("click", addTargetSubject);
-  if (calcTargetBtn) calcTargetBtn.addEventListener("click", handleTargetGwaCalc);
-  if (resetTargetBtn) resetTargetBtn.addEventListener("click", resetTargetGwa);
   if (logoutBtn) logoutBtn.addEventListener("click", logoutUser);
+
+  if (addTargetSubjectBtn && targetSubjectList) {
+    addTargetSubjectBtn.addEventListener("click", () => {
+      targetSubjectList.appendChild(createTargetRow());
+    });
+  }
+
+  if (addPendingSubjectBtn && pendingSubjectList) {
+    addPendingSubjectBtn.addEventListener("click", () => {
+      pendingSubjectList.appendChild(createPendingRow());
+    });
+  }
+
+  if (calcTargetBtn) calcTargetBtn.addEventListener("click", calculateTargetGwa);
+  if (clearTargetBtn) clearTargetBtn.addEventListener("click", clearTargetPlanner);
 
   if (subjectList) {
     subjectList.addEventListener("click", (e) => {
@@ -595,13 +698,15 @@ window.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  if (targetSubjectList) {
-    targetSubjectList.addEventListener("click", (e) => {
-      if (e.target.classList.contains("btn-remove")) {
-        removeTargetRow(e.target);
+  document.addEventListener("click", (e) => {
+    if (e.target.classList.contains("remove-row-btn")) {
+      const row = e.target.closest(".row");
+      const parent = row ? row.parentElement : null;
+      if (row && parent && parent.querySelectorAll(".row").length > 1) {
+        row.remove();
       }
-    });
-  }
+    }
+  });
 
   setupPasswordToggle("password", "togglePassword", "eyeOpen", "eyeClosed");
   setupPasswordToggle("resetNewPassword", "toggleResetPassword", "resetEyeOpen", "resetEyeClosed");
