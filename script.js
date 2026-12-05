@@ -86,7 +86,7 @@ function updateAuthUI() {
   if (forgotRow) forgotRow.style.display = isRegisterMode ? "none" : "block";
 
   if (isRegisterMode) {
-    if (authTitle) authTitle.textContent = "Create CvSU Account";
+    if (authTitle) authTitle.textContent = "Register";
     if (authSubtitle) authSubtitle.textContent = "Register first using your CvSU email";
     if (nameGroup) nameGroup.style.display = "block";
     if (studentName) studentName.required = true;
