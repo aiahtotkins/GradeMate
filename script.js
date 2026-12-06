@@ -1,15 +1,11 @@
-// ==========================================
-// 1. CONSTANTS, STATE & STORAGE KEYS
-// ==========================================
+// 1. constants, state, and storage keys
 const USERS_KEY = "grademate_users";
 const CURRENT_USER_KEY = "grademate_current_user";
 const CVSU_GRADES = [1.00, 1.25, 1.50, 1.75, 2.00, 2.25, 2.50, 2.75, 3.00];
 
 let isRegisterMode = true;
 
-// ==========================================
-// 2. INTRO, MESSAGES & VIEW HELPERS
-// ==========================================
+// 2. intro, messages, and view helpers
 function initIntroSplash() {
   const splash = document.getElementById("introSplash");
   if (!splash) return;
@@ -86,7 +82,7 @@ function updateAuthUI() {
   if (forgotRow) forgotRow.style.display = isRegisterMode ? "none" : "block";
 
   if (isRegisterMode) {
-    if (authTitle) authTitle.textContent = "Register ";
+    if (authTitle) authTitle.textContent = "Register";
     if (authSubtitle) authSubtitle.textContent = "Register first using your CvSU email";
     if (nameGroup) nameGroup.style.display = "block";
     if (studentName) studentName.required = true;
@@ -146,9 +142,7 @@ function logoutUser() {
   updateAuthUI();
 }
 
-// ==========================================
-// 3. AUTHENTICATION & RESET PASSWORD
-// ==========================================
+// 3. email and reset password
 function handleAuthSubmit(event) {
   event.preventDefault();
 
@@ -266,9 +260,7 @@ function handleResetPassword() {
   showSuccess("Password updated! You can now log in.");
 }
 
-// ==========================================
-// 4. PASSWORD VISIBILITY TOGGLES
-// ==========================================
+// 4. toggles
 function resetPasswordVisibility(inputId, openId, closedId, btnId) {
   const input = document.getElementById(inputId);
   const openIcon = document.getElementById(openId);
@@ -300,9 +292,7 @@ function setupPasswordToggle(inputId, btnId, openId, closedId) {
   });
 }
 
-// ==========================================
-// 5. TOTAL GWA CALCULATOR (GWA & QUOTE ONLY)
-// ==========================================
+// 5. total gwa
 function setCalcMode(mode) {
   const isTarget = mode === "target";
   const gwaCalcSection = document.getElementById("gwaCalcSection");
@@ -403,9 +393,7 @@ function resetForm() {
   if (resultBox) resultBox.style.display = "none";
 }
 
-// ==========================================
-// 6. TARGET GWA PLANNER
-// ==========================================
+// 6. target gwa
 function createTargetRow() {
   const row = document.createElement("div");
   row.className = "row target-row";
@@ -637,9 +625,7 @@ function clearTargetPlanner() {
   }
 }
 
-// ==========================================
-// 7. INITIALIZATION & EVENT LISTENERS
-// ==========================================
+// 7. initialization and event listeners
 window.addEventListener("DOMContentLoaded", function () {
   initIntroSplash();
 

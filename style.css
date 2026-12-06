@@ -1,6 +1,3 @@
-/* ==========================================
-   1. VARIABLES & BASE RESET
-   ========================================== */
 :root {
   --primary: #15803d;
   --primary-hover: #166534;
@@ -40,9 +37,7 @@ body {
   display: none;
 }
 
-/* ==========================================
-   2. INTRO SPLASH SCREEN
-   ========================================== */
+/* intro */
 .intro-splash {
   position: fixed;
   inset: 0;
@@ -126,9 +121,7 @@ body {
   }
 }
 
-/* ==========================================
-   3. HEADER
-   ========================================== */
+/* header */
 .main-header {
   width: 100%;
   background-color: #ffffff;
@@ -176,9 +169,7 @@ body {
   line-height: 1.3;
 }
 
-/* ==========================================
-   4. AUTHENTICATION CARD
-   ========================================== */
+/* register and log in */
 .auth-card {
   background: var(--card-bg);
   width: calc(100% - 32px);
@@ -296,9 +287,7 @@ body {
   color: #1b5e20;
 }
 
-/* ==========================================
-   5. CALCULATOR CARD & TOTAL GWA
-   ========================================== */
+/* calculator */
 .calculator-card {
   background: var(--card-bg);
   width: calc(100% - 32px);
@@ -484,9 +473,6 @@ input[type="number"]::-webkit-inner-spin-button {
   margin-top: 4px;
 }
 
-/* ==========================================
-   6. TARGET GWA PLANNER
-   ========================================== */
 .target-gwa-panel {
   margin-top: 8px;
   padding-top: 8px;
@@ -638,9 +624,7 @@ input[type="number"]::-webkit-inner-spin-button {
   color: #854d0e;
 }
 
-/* ==========================================
-   7. USER BAR & FOOTER
-   ========================================== */
+/* user bar below */
 .user-bar {
   margin-top: auto;
   width: calc(100% - 32px);
